@@ -1,0 +1,37 @@
+name: Espelhar repositórios
+
+on:
+  workflow_dispatch:  # permite rodar manualmente
+  schedule:
+    - cron: '0 3 * * *'  # opcional: roda todo dia às 3h
+
+jobs:
+  mirror:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Configurar Git
+        run: |
+          git config --global user.name ${{ secrets.GIT_USERNAME }}
+          git config --global user.email ${{ secrets.GIT_EMAIL }}
+
+      - name: Espelhar todos os repositórios
+        env:
+          SRC_ORG: ${{ secrets.SRC_ORG }}
+          DST_ORG: ${{ secrets.DST_ORG }}
+          TOKEN_SRC: ${{ secrets.GIT_TOKEN }}
+          TOKEN_DST: ${{ secrets.TOKEN_DST }}
+        run: |
+          mkdir mirrors && cd mirrors
+          echo "Listando repositórios de $SRC_ORG..."
+          curl -s -H "Authorization: token $TOKEN_SRC" "https://api.github.com/orgs/$SRC_ORG/repos?per_page=100" | jq -r '.[].name' > repos.txt
+          
+          for repo in $(cat repos.txt); do
+            echo "=== Espelhando $repo ==="
+            git clone --mirror https://$TOKEN_SRC@github.com/$SRC_ORG/$repo.git
+            cd $repo.git
+            git remote set-url --push origin https://$TOKEN_DST@github.com/$DST_ORG/$repo.git
+            git push --mirror || echo "Falhou $repo"
+            cd ..
+            rm -rf $repo.git
+          done
